@@ -297,3 +297,21 @@ def test_marked_favorite_split_silent_when_in_both_or_single_type():
     assert validate_output._check_marked_favorite_split_across_bet_types(md) == []
     md = _SUMMARY.format(key1="x") + _bets(["3-8", "4-8"])  # 券種が1つだけ
     assert validate_output._check_marked_favorite_split_across_bet_types(md) == []
+
+
+def test_lower_mark_ahead_in_pairs_warns():
+    # 2026阪神JF: 馬連BOX に ▽15 を入れて △5 を外した。5 が2着（馬連 2,170円）、15 は18着
+    md = _SUMMARY.format(key1="x") + _bets(["4-8"])  # ▲4 を入れて ○3 を外した
+    msgs = [v.message for v in validate_output._check_lower_mark_ahead_in_pairs(md)]
+    assert any("○3" in m and "▲4" in m for m in msgs)
+    md = _SUMMARY.format(key1="x") + _bets(["1-8", "3-8"])  # 無印1 を入れて ▲4 を外した
+    msgs = [v.message for v in validate_output._check_lower_mark_ahead_in_pairs(md)]
+    assert any("▲4" in m and "無印1" in m for m in msgs)
+
+
+def test_lower_mark_ahead_in_pairs_silent_when_order_kept():
+    md = _SUMMARY.format(key1="x") + _bets(["3-8", "4-8", "3-4"])  # 印3頭すべて入っている
+    assert validate_output._check_lower_mark_ahead_in_pairs(md) == []
+    md = _SUMMARY.format(key1="x") + _bets(["3-8"])  # 外れたのは最下位の ▲4 だけ
+    assert validate_output._check_lower_mark_ahead_in_pairs(md) == []
+

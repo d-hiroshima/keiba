@@ -632,6 +632,44 @@ def _check_marked_favorite_split_across_bet_types(text: str) -> list[Violation]:
     )]
 
 
+def _check_lower_mark_ahead_in_pairs(text: str) -> list[Violation]:
+    """2頭券の対象に、上位の印を外して下位の印（または無印）を入れていれば warn [2026阪神JF反省]。
+
+    BOX・流しの残り枠を「未校正の EV」「売れすぎ」で選ぶと、印の順が買い目で逆転する。
+    2026 阪神JF: 馬連6頭BOX の6頭目を ▽15（自前の EV 1.40）にして △5（EV 1.03）を外した。
+    5 が2着（馬連 1-5 2,170円）、15 は18着。5 は BOX 内の △12 に直接対戦で先着していた。
+    """
+    from score_prediction import parse_bets  # 循環 import 回避のため遅延
+
+    order = {"◎": 0, "○": 1, "▲": 2, "△": 3, "▽": 4}
+    marks = {no: sel[0] for no, _, _, sel, _ in _summary_rows(text) if sel[:1] in order}
+    if not marks:
+        return []
+    by_type: dict[str, set[int]] = {}
+    for b in parse_bets(text):
+        nums = b.combination.split("-")
+        if len(nums) == 2 and all(n.isdigit() for n in nums):
+            by_type.setdefault(b.bet_type, set()).update(int(n) for n in nums)
+    out: list[Violation] = []
+    for bet_type, held in sorted(by_type.items()):
+        left_out = {no: m for no, m in marks.items() if no not in held}
+        if not left_out:
+            continue
+        worst_in = max((order.get(marks.get(no, ""), 5), no) for no in held)
+        ahead = sorted(no for no, m in left_out.items() if order[m] < worst_in[0])
+        if not ahead:
+            continue
+        lower = sorted(no for no in held if order.get(marks.get(no, ""), 5) > min(order[left_out[a]] for a in ahead))
+        out.append(Violation(
+            "warn",
+            f"{bet_type}: 上位の印 {' / '.join(left_out[a] + str(a) for a in ahead)} を外して、"
+            f"下位の印・無印 {' / '.join(marks.get(n, '無印') + str(n) for n in lower)} を入れている。"
+            "2頭券の残り枠は印の順で埋める。価格（未校正 EV）で順を逆転させない"
+            "（wide-strategy.md §6-5 の11）[2026阪神JF反省]",
+        ))
+    return out
+
+
 def _check_front_runner_named(text: str) -> list[Violation]:
     """逃げ馬候補・隊列への言及が無ければ warn [2026オールカマー反省]。"""
     out: list[Violation] = []
@@ -665,6 +703,7 @@ def _check_analysis_pitfalls(text: str, target_type: str) -> list[Violation]:
         out.extend(_check_box_with_heavy_favorite(text))
         out.extend(_check_pairs_all_share_axis(text))
         out.extend(_check_marked_favorite_split_across_bet_types(text))
+        out.extend(_check_lower_mark_ahead_in_pairs(text))
     if target_type in ("integrated", "track", "pedigree", "macro-scout"):
         out.extend(_check_weight_threshold(text))
     return out
