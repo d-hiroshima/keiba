@@ -315,3 +315,15 @@ def test_lower_mark_ahead_in_pairs_silent_when_order_kept():
     md = _SUMMARY.format(key1="x") + _bets(["3-8"])  # 外れたのは最下位の ▲4 だけ
     assert validate_output._check_lower_mark_ahead_in_pairs(md) == []
 
+
+def test_admitted_style_concentration_warns():
+    # 2026朝日杯FS: 構成馬5頭がすべて逃げ・先行。「意図的な偏り」と書いて確定し、20点全滅
+    md = "## 買い目（参考）\n### 馬連 1000円\n- 脚質は5頭とも逃げ・先行で、分散にはなっていない。意図的な偏り\n\n## リスクと反証条件\n"
+    msgs = [v.message for v in validate_output._check_admitted_style_concentration(md)]
+    assert len(msgs) == 1 and "5頭とも逃げ" in msgs[0]
+
+
+def test_admitted_style_concentration_silent_when_diversified():
+    md = "## 買い目（参考）\n### 馬連 1000円\n- 脚質は 先行3・差し3 で偏りなし\n\n## リスクと反証条件\n- 買い目の5頭はすべて逃げ・先行\n"
+    assert validate_output._check_admitted_style_concentration(md) == []
+

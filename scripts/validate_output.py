@@ -670,6 +670,34 @@ def _check_lower_mark_ahead_in_pairs(text: str) -> list[Violation]:
     return out
 
 
+def _check_admitted_style_concentration(text: str) -> list[Violation]:
+    """買い目の構成馬が同一脚質に偏っていると自分で書いたまま確定していれば warn [2026朝日杯FS反省]。
+
+    脚質の偏りを「意図的」「本線シナリオどおり」で通すと、ペースが逆に振れた時に全点が同時に死ぬ。
+    2026 朝日杯FS: 馬連5頭BOX と三連複10点の構成馬 5頭がすべて逃げ・先行。「意図的な偏り」と書いて確定した。
+    Sl 55% の想定に対して前半3F 34.5 で流れ、5頭中4頭が 11着以下。20点全滅。
+    """
+    m = re.search(r"^## 買い目.*?(?=^## |\Z)", text, re.M | re.S)
+    if not m:
+        return []
+    sec = m.group(0)
+    pats = [
+        r"\d+頭とも[^。\n]{0,12}(逃げ|先行|差し|追込)",
+        r"(すべて|全頭|全部)[^。\n]{0,6}(逃げ|先行|差し|追込)",
+        r"分散に(は)?なっていない",
+        r"意図的な偏り",
+    ]
+    hits = [mm.group(0) for pat in pats for mm in re.finditer(pat, sec)]
+    if not hits:
+        return []
+    return [Violation(
+        "warn",
+        f"買い目の脚質の偏りを自認したまま確定している: 「{hits[0]}」。"
+        "「意図的な偏り」は例外にならない。反対の脚質を最低1頭入れてから確定する"
+        "（wide-strategy.md §6-5 の3、pace-analysis.md §4-8）[2026朝日杯FS反省]",
+    )]
+
+
 def _check_front_runner_named(text: str) -> list[Violation]:
     """逃げ馬候補・隊列への言及が無ければ warn [2026オールカマー反省]。"""
     out: list[Violation] = []
@@ -704,6 +732,7 @@ def _check_analysis_pitfalls(text: str, target_type: str) -> list[Violation]:
         out.extend(_check_pairs_all_share_axis(text))
         out.extend(_check_marked_favorite_split_across_bet_types(text))
         out.extend(_check_lower_mark_ahead_in_pairs(text))
+        out.extend(_check_admitted_style_concentration(text))
     if target_type in ("integrated", "track", "pedigree", "macro-scout"):
         out.extend(_check_weight_threshold(text))
     return out
